@@ -1,7 +1,6 @@
 # Manifests for the Nokia Lumia 930 (martini)
 
-**Status: not booted — the device is not available yet.** The trees these
-manifests fetch have never run on a Lumia 930.
+**Status: the released builds are made from these manifests and run on a real Lumia 930 (RM-1045).**
 
 - `lineageos-18.1/martini_manifest.xml`: local manifest for LineageOS 18.1.
   Same projects as the Lumia 1520 one
