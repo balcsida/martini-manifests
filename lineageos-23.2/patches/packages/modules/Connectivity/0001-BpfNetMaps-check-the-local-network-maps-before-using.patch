@@ -1,0 +1,62 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?D=C3=A1vid=20Balatoni?= <balcsida@gmail.com>
+Date: Thu, 17 Dec 2026 05:59:32 +0100
+Subject: [PATCH] BpfNetMaps: check the local network maps before using them
+
+PermissionMonitor calls removeUidFromLocalNetBlockMap() whenever a
+package is removed or updated. On a kernel without bpf() the local
+network maps of Android 16 are null, and four of the six methods that
+use them did not check: NullPointerException on the
+ConnectivityService thread, and system_server restarts. On the Lumia
+930 it happened as soon as Wi-Fi was up and the Play Store updated
+its first app.
+
+Return early in getLocalNetAccess(), addUidToLocalNetBlockMap(),
+isUidBlockedFromUsingLocalNetwork() and
+removeUidFromLocalNetBlockMap() too, as addLocalNetAccess() and
+removeLocalNetAccess() already do.
+
+Tested on the Lumia 930 with LineageOS 23.2: an update of a system
+app is installed and removed again, system_server stays up.
+
+Change-Id: If74a66afcc000602d32b1d89ace16a27195bc20d
+---
+ service/src/com/android/server/BpfNetMaps.java | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/service/src/com/android/server/BpfNetMaps.java b/service/src/com/android/server/BpfNetMaps.java
+index 10d5312..beb9bb5 100644
+--- a/service/src/com/android/server/BpfNetMaps.java
++++ b/service/src/com/android/server/BpfNetMaps.java
+@@ -1009,6 +1009,7 @@ public class BpfNetMaps {
+     public boolean getLocalNetAccess(final int lpmBitlen, @Nullable final String iface,
+             final InetAddress address, final int protocol, final int remotePort) {
+         throwIfPre25Q2("getLocalNetAccess is not available on pre-B devices");
++        if (sLocalNetAccessMap == null) return true;
+         final int ifIndex;
+         if (iface == null) {
+             ifIndex = 0;
+@@ -1039,6 +1040,7 @@ public class BpfNetMaps {
+     @RequiresApi(Build.VERSION_CODES.CUR_DEVELOPMENT)
+     public void addUidToLocalNetBlockMap(final int uid) {
+         throwIfPre25Q2("addUidToLocalNetBlockMap is not available on pre-B devices");
++        if (sLocalNetBlockedUidMap == null) return;
+         try {
+             sLocalNetBlockedUidMap.updateEntry(new U32(uid), new Bool(true));
+         } catch (ErrnoException e) {
+@@ -1053,6 +1055,7 @@ public class BpfNetMaps {
+     @RequiresApi(Build.VERSION_CODES.CUR_DEVELOPMENT)
+     public boolean isUidBlockedFromUsingLocalNetwork(final int uid) {
+         throwIfPre25Q2("isUidBlockedFromUsingLocalNetwork is not available on pre-B devices");
++        if (sLocalNetBlockedUidMap == null) return false;
+         try {
+             final Bool value = sLocalNetBlockedUidMap.getValue(new U32(uid));
+             return value == null ? false : value.val;
+@@ -1070,6 +1073,7 @@ public class BpfNetMaps {
+     @RequiresApi(Build.VERSION_CODES.CUR_DEVELOPMENT)
+     public void removeUidFromLocalNetBlockMap(final int uid) {
+         throwIfPre25Q2("removeUidFromLocalNetBlockMap is not available on pre-B devices");
++        if (sLocalNetBlockedUidMap == null) return;
+         try {
+             sLocalNetBlockedUidMap.deleteEntry(new U32(uid));
+         } catch (ErrnoException e) {

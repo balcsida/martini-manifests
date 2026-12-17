@@ -7,6 +7,8 @@
   ([bandit-manifests](https://github.com/lumia-msm8974/bandit-manifests)),
   with the martini device and vendor trees and the `lineage-18.1-martini`
   branch of the kernel shared by the MSM8974 Lumias.
+- `lineageos-23.2/`: manifest, patches and a script for the LineageOS 23.2
+  (Android 16) port, which is not released. See "LineageOS 23.2" below.
 
 ```
 repo init -u https://github.com/LineageOS/android.git -b lineage-18.1 --git-lfs --depth=1
@@ -57,6 +59,66 @@ git clone https://github.com/lumia-msm8974/martini-manifests
   band, until the user paused and resumed it.
 - `packages/apps/Camera2/0001`: back camera video mode in the settings, shown only on martini: Standard, 1080p at
   60 fps, 4K at 30 fps (centre crop).
+
+## LineageOS 23.2
+
+`lineageos-23.2/` is what the LineageOS 23.2 (Android 16) builds for the 930
+are made from. LineageOS dropped msm8974 and the 3.4 kernel after 18.1, so
+next to the manifest there are patches to the platform itself.
+
+State on 17/12/2026: builds from this tree boot and run on a Lumia 930
+(RM-1045), see the device tree for what works. The tree was put together by
+hand. A sync from an empty directory with this manifest has not been tried,
+and `apply-patches.sh` in this form has only run as a dry run against the
+finished tree. The LineageOS manifest was at `34807ee` (2026-12-02) when the
+tree was synced on 16/12/2026.
+
+- `martini_manifest.xml`: the Lumia trees (from the `balcsida` forks while
+  the 23.2 work is in review), the msm8974 CAF HALs, the SELinux policy for
+  the old Qualcomm blobs, `external/libnfc-nxp` for the NFC HAL, PhhIms.
+- `apply-patches.sh`: clones three public patch sets at the commits the
+  builds were made with, applies them and then `patches/`:
+  - [legacy_support_patches](https://github.com/Ultra-Legacy-Hippeastrum/legacy_support_patches)
+    (`lineage-23.2`): 36 patches, 4 left out (microG, status bar icons);
+  - [Moto-Legacy/patches](https://github.com/Moto-Legacy/patches)
+    (`lineage-23.2`, for kernels without eBPF): 49 patches, without its
+    kernel patches;
+  - the [LG F300 port](https://github.com/lemmsar/lineage-os-23.2-f300):
+    44 of its patches (camera2 on a HAL1 camera, msm8974 fixes).
+- `reference-patches.txt`: the 129 patches of the three sets as applied in
+  the build tree, in order.
+- `patches/`: the six changes of this port that have no fork.
+
+```
+repo init -u https://github.com/LineageOS/android.git -b lineage-23.2 --git-lfs --depth=1
+git clone -b lineage-23.2 https://github.com/balcsida/martini-manifests
+mkdir -p .repo/local_manifests
+cp martini-manifests/lineageos-23.2/martini_manifest.xml .repo/local_manifests/martini.xml
+repo sync -c -j8 --no-tags --no-clone-bundle
+bash martini-manifests/lineageos-23.2/apply-patches.sh
+source build/envsetup.sh && lunch lineage_martini-bp4a-userdebug
+m bacon
+```
+
+The patches go onto a `martini-23.2` branch of each project.
+`apply-patches.sh --dry-run` shows what would be applied.
+
+- `build/soong/0001`: takes two hunks of a Moto-Legacy patch back. They made
+  the build use `/opt/ninja`, and without a ninja there it stops in the soong
+  bootstrap.
+- `frameworks/base/0001`: SettingsProvider loads a default for the animator
+  duration scale, as on 18.1.
+- `hardware/interfaces/0001`: the Wi-Fi HAL keeps the two modes (STA, AP) of
+  a chip that changes between them by a firmware mode change. Without it
+  Wi-Fi never turned on (WCN3680).
+- `packages/modules/Connectivity/0001`: `BpfNetMaps` checks the local network
+  maps before it uses them. On a kernel without bpf() they are null, and
+  system_server restarted when a package was updated or removed.
+- `packages/modules/Nfc/0001`: `NfcService` skips the eUICC update when the
+  phone has no card emulation. Without it the NFC app crashes in a loop on a
+  reader-only phone.
+- `vendor/qcom/opensource/power/0001`: the power HAL loads the perf library
+  that `ro.vendor.extension_library` names (`libmartini-perflock.so`).
 
 Credits: LineageOS (msm8974 common, bacon and kernel trees), TheMuppets
 (vendor blobs), Markynose/lumia930-linux (Lumia 930 hardware map). See the

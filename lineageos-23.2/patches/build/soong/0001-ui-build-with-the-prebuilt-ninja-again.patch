@@ -1,0 +1,58 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?D=C3=A1vid=20Balatoni?= <balcsida@gmail.com>
+Date: Wed, 16 Dec 2026 18:13:47 +0100
+Subject: [PATCH] ui: build with the prebuilt ninja again
+
+"java: Keep dex compressed when dexpreopt is disabled globally" of the
+Moto-Legacy patch set also made NinjaBin() return /opt/ninja unless
+CUSTOM_NINJA_BIN is set, and renamed two RBE messages. Neither belongs
+to that change: without a ninja in /opt the build stops in the soong
+bootstrap. Take those two hunks back.
+
+Change-Id: Ia105a09ac9ce883cf5e10959df6bd649d756aeea
+---
+ ui/build/config.go | 8 +-------
+ ui/build/rbe.go    | 4 ++--
+ 2 files changed, 3 insertions(+), 9 deletions(-)
+
+diff --git a/ui/build/config.go b/ui/build/config.go
+index a5ae89a..1d793ad 100644
+--- a/ui/build/config.go
++++ b/ui/build/config.go
+@@ -1834,13 +1834,7 @@ func (c *configImpl) KatiBin() string {
+ 	return c.PrebuiltBuildTool(binName)
+ }
+ 
+-func (c *configImpl) NinjaBin() string {/* SRA custom ninja begin */
+-	if customNinja, ok := c.environ.Get("CUSTOM_NINJA_BIN"); ok && customNinja != "" {
+-		return customNinja
+-	} else if !ok {
+-		return "/opt/ninja"
+-	}
+-/* SRA custom ninja end */
++func (c *configImpl) NinjaBin() string {
+ 	binName := "ninja"
+ 	if c.UseABFS() {
+ 		binName = "ninjago"
+diff --git a/ui/build/rbe.go b/ui/build/rbe.go
+index 9f7a200..8f99b14 100644
+--- a/ui/build/rbe.go
++++ b/ui/build/rbe.go
+@@ -119,7 +119,7 @@ func startRBE(ctx Context, config Config) {
+ 	e := ctx.BeginTrace(metrics.RunSetupTool, "rbe_bootstrap")
+ 	defer e.End()
+ 
+-	ctx.Status.Status("Starting ninja...")
++	ctx.Status.Status("Starting rbe...")
+ 
+ 	cmd := Command(ctx, config, e, "startRBE bootstrap", rbeCommand(ctx, config, bootstrapCmd))
+ 
+@@ -132,7 +132,7 @@ func stopRBE(ctx Context, config Config) {
+ 	cmd := Command(ctx, config, nil, "stopRBE bootstrap", rbeCommand(ctx, config, bootstrapCmd), "-shutdown")
+ 	output, err := cmd.CombinedOutput()
+ 	if err != nil {
+-		ctx.Fatalf("soong bootstrap with shutdown failed with: %v\n%s\n", err, output)
++		ctx.Fatalf("rbe bootstrap with shutdown failed with: %v\n%s\n", err, output)
+ 	}
+ 
+ 	if !config.Environment().IsEnvTrue("ANDROID_QUIET_BUILD") && len(output) > 0 {

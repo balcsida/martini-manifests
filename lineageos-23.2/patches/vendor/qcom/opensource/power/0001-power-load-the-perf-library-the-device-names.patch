@@ -1,0 +1,59 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?D=C3=A1vid=20Balatoni?= <balcsida@gmail.com>
+Date: Thu, 17 Dec 2026 05:32:09 +0100
+Subject: [PATCH] power: load the perf library the device names
+
+utils.c opened libqti-perfd-client.so whatever
+ro.vendor.extension_library says, while PowerHintSession.cpp opens
+the library of that property. On the Lumia 930, whose library is
+libmartini-perflock.so, the HAL took the libqti-perfd-client.so blob
+of the common vendor tree in its place, one of the two causes of its
+crashes there (the other is fixed in the device tree).
+
+Read the property in utils.c too, with libqti-perfd-client.so as the
+default.
+
+Change-Id: I845143eca2b93928b9c6c9cfbcfb0cd560a97a14
+---
+ utils.c | 9 +++++++--
+ 1 file changed, 7 insertions(+), 2 deletions(-)
+
+diff --git a/utils.c b/utils.c
+index 514bcba..6721099 100644
+--- a/utils.c
++++ b/utils.c
+@@ -41,6 +41,7 @@
+ #include "utils.h"
+ 
+ #define LOG_TAG "QTI PowerHAL"
++#include <cutils/properties.h>
+ #include <log/log.h>
+ 
+ #define USINSEC 1000000L
+@@ -59,6 +60,7 @@ const char* scaling_gov_path[8] = {"/sys/devices/system/cpu/cpu0/cpufreq/scaling
+                                    "/sys/devices/system/cpu/cpu7/cpufreq/scaling_governor"};
+ 
+ #define PERF_HAL_PATH "libqti-perfd-client.so"
++#define PERF_EXT_LIB_PROP "ro.vendor.extension_library"
+ static void* qcopt_handle;
+ static int (*perf_lock_acq)(int handle, int duration, int list[], int numArgs);
+ static int (*perf_lock_rel)(int handle);
+@@ -68,13 +70,16 @@ static struct list_node active_hint_list_head;
+ const char* pkg = "QTI PowerHAL";
+ 
+ static void* get_qcopt_handle() {
++    char lib[PROPERTY_VALUE_MAX] = {0};
+     void* handle = NULL;
+ 
+     dlerror();
+ 
+-    handle = dlopen(PERF_HAL_PATH, RTLD_NOW);
++    /* A device may name its own library, the one PowerHintSession.cpp opens */
++    property_get(PERF_EXT_LIB_PROP, lib, PERF_HAL_PATH);
++    handle = dlopen(lib, RTLD_NOW);
+     if (!handle) {
+-        ALOGE("Unable to open %s: %s\n", PERF_HAL_PATH, dlerror());
++        ALOGE("Unable to open %s: %s\n", lib, dlerror());
+     }
+ 
+     return handle;

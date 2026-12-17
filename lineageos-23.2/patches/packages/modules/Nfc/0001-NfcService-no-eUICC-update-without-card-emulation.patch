@@ -1,0 +1,38 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?D=C3=A1vid=20Balatoni?= <balcsida@gmail.com>
+Date: Thu, 17 Dec 2026 21:44:51 +0100
+Subject: [PATCH] NfcService: no eUICC update without card emulation
+
+enableInternal calls mCardEmulationManager.updateForDefaultSwpToEuicc()
+without a check. The manager only exists when the device has the HCE
+or HCE-F feature, so on a reader-only device every enable ends in a
+NullPointerException. The app is persistent and NFC is on by default:
+it crashes in a loop from the first boot.
+
+The other uses of the manager on this path are behind mIsHceCapable
+already.
+
+Tested on the Lumia 930 (PN544, no card emulation) with LineageOS
+23.2: NFC switches on and a card is read. Before, 575 crashes in the
+first three minutes after boot.
+
+Change-Id: I14a780cd0c2822b9a200bad97eea357e69c70670
+---
+ NfcNci/src/com/android/nfc/NfcService.java | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/NfcNci/src/com/android/nfc/NfcService.java b/NfcNci/src/com/android/nfc/NfcService.java
+index a9cf687..3842429 100644
+--- a/NfcNci/src/com/android/nfc/NfcService.java
++++ b/NfcNci/src/com/android/nfc/NfcService.java
+@@ -1929,7 +1929,9 @@ public class NfcService implements DeviceHostListener, ForegroundUtils.Callback
+             WatchDogThread watchDog = new WatchDogThread("enableInternal", INIT_WATCHDOG_MS);
+             watchDog.start();
+ 
+-            mCardEmulationManager.updateForDefaultSwpToEuicc();
++            if (mIsHceCapable) {
++                mCardEmulationManager.updateForDefaultSwpToEuicc();
++            }
+             try {
+                 mRoutingWakeLock.acquire();
+                 try {

@@ -1,0 +1,40 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?D=C3=A1vid=20Balatoni?= <balcsida@gmail.com>
+Date: Thu, 17 Dec 2026 05:32:09 +0100
+Subject: [PATCH] wifi: keep the two modes of a V1 chip
+
+retrieveDynamicIfaceCombination() replaces the modes of the chip with
+one kV3 mode built from the concurrency matrix of the driver. A chip
+with the V1 modes (0 STA, 1 AP: what a board without
+WIFI_HAL_INTERFACE_COMBINATIONS has) changes between them by a
+firmware mode change, and the mode id is how that is asked for.
+After the first start the modes were gone and the current mode id
+was one that no longer existed: Wi-Fi never turned on.
+
+Leave a V1 chip alone.
+
+Tested on the Lumia 930 (WCN3680): Wi-Fi turns on, scans on 2.4 and
+5 GHz and connects.
+
+Change-Id: Id1542651c1c5c5f05831426a2a2017e20374e2d2
+---
+ wifi/aidl/default/wifi_chip.cpp | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/wifi/aidl/default/wifi_chip.cpp b/wifi/aidl/default/wifi_chip.cpp
+index 7df168e..c18ade6 100644
+--- a/wifi/aidl/default/wifi_chip.cpp
++++ b/wifi/aidl/default/wifi_chip.cpp
+@@ -253,6 +253,12 @@ WifiChip::WifiChip(int32_t chip_id, bool is_primary,
+ void WifiChip::retrieveDynamicIfaceCombination() {
+     if (using_dynamic_iface_combination_) return;
+ 
++    // A chip with the V1 modes changes between STA and AP by a firmware mode
++    // change, and the mode id is how that is asked for (see
++    // handleChipConfiguration()). Its modes stay: one kV3 mode in their place
++    // would also leave current_mode_id_ on an id that no longer exists.
++    if (isValidModeId(feature_flags::chip_mode_ids::kV1Sta)) return;
++
+     legacy_hal::wifi_iface_concurrency_matrix legacy_matrix;
+     legacy_hal::wifi_error legacy_status;
+ 
