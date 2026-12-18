@@ -1,0 +1,90 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?D=C3=A1vid=20Balatoni?= <balcsida@gmail.com>
+Date: Fri, 18 Dec 2026 18:21:16 +0100
+Subject: [PATCH] SystemUI: no bar mode calls to the launcher without a taskbar
+
+NavigationBarControllerImpl passes checkNavBarModes, finishBarAnimations,
+touchAutoDim and transitionTo to TaskbarDelegate whenever a display has
+no navigation bar of SystemUI. TaskbarDelegate sends them to the
+launcher, even when it was never initialized because the display has
+no taskbar either. That is the case on a phone that runs on hardware
+keys (WindowManager reports no navigation bar), so every touch on the
+status bar and every close of the shade made a binder call from the
+main thread to a launcher that has nothing to update.
+
+The calls are oneway, but they still go through the binder driver. On
+a Lumia 930 (3.4 kernel) the main thread was once blocked for 755 ms in
+checkNavBarModes when the shade closed (ART sampling profiler; other
+threads were sampled meanwhile, so it was not a gap of the profiler).
+
+Pass the calls on only when the display has a taskbar: on the default
+display that is when TaskbarDelegate is initialized. Other displays
+are left as they were. When the on-screen navigation bar is turned on,
+TaskbarDelegate is initialized and the calls go through again.
+
+Tested on the phone: five shade pulls with the profiler, the three
+classes have 0 ms on the main thread; the shade and unlocking through
+the bouncer work.
+
+Change-Id: Ic29ba1afceb51336bc54250ba871fc1d0ea5971b
+---
+ .../NavigationBarControllerImpl.java          | 20 +++++++++++++++----
+ 1 file changed, 16 insertions(+), 4 deletions(-)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/navigationbar/NavigationBarControllerImpl.java b/packages/SystemUI/src/com/android/systemui/navigationbar/NavigationBarControllerImpl.java
+index 3864f18fa..bd2328ce9 100644
+--- a/packages/SystemUI/src/com/android/systemui/navigationbar/NavigationBarControllerImpl.java
++++ b/packages/SystemUI/src/com/android/systemui/navigationbar/NavigationBarControllerImpl.java
+@@ -463,12 +463,24 @@ public class NavigationBarControllerImpl implements
+         }
+     }
+ 
++    /**
++     * Whether a display without a navigation bar of SystemUI has a taskbar to pass bar mode calls
++     * to. On the default display that is the case only when TaskbarDelegate was initialized. A
++     * phone that runs on hardware keys has neither, and each call still went to the launcher
++     * through binder from the main thread, at every touch on the status bar and every time the
++     * shade closed. One of them held the main thread for 755 ms on a slow phone.
++     */
++    private boolean hasTaskbar(int displayId) {
++        return displayId != mDisplayTracker.getDefaultDisplayId()
++                || mTaskbarDelegate.isInitialized();
++    }
++
+     @Override
+     public void checkNavBarModes(int displayId) {
+         NavigationBar navBar = mNavigationBars.get(displayId);
+         if (navBar != null) {
+             navBar.checkNavBarModes();
+-        } else {
++        } else if (hasTaskbar(displayId)) {
+             mTaskbarDelegate.checkNavBarModes(displayId);
+         }
+     }
+@@ -478,7 +490,7 @@ public class NavigationBarControllerImpl implements
+         NavigationBar navBar = mNavigationBars.get(displayId);
+         if (navBar != null) {
+             navBar.finishBarAnimations();
+-        } else {
++        } else if (hasTaskbar(displayId)) {
+             mTaskbarDelegate.finishBarAnimations(displayId);
+         }
+     }
+@@ -488,7 +500,7 @@ public class NavigationBarControllerImpl implements
+         NavigationBar navBar = mNavigationBars.get(displayId);
+         if (navBar != null) {
+             navBar.touchAutoDim();
+-        } else {
++        } else if (hasTaskbar(displayId)) {
+             mTaskbarDelegate.touchAutoDim(displayId);
+         }
+     }
+@@ -498,7 +510,7 @@ public class NavigationBarControllerImpl implements
+         NavigationBar navBar = mNavigationBars.get(displayId);
+         if (navBar != null) {
+             navBar.transitionTo(barMode, animate);
+-        } else {
++        } else if (hasTaskbar(displayId)) {
+             mTaskbarDelegate.transitionTo(displayId, barMode, animate);
+         }
+     }

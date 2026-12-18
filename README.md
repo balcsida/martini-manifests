@@ -87,7 +87,7 @@ tree was synced on 16/12/2026.
     44 of its patches (camera2 on a HAL1 camera, msm8974 fixes).
 - `reference-patches.txt`: the 129 patches of the three sets as applied in
   the build tree, in order.
-- `patches/`: the seven changes of this port that have no fork.
+- `patches/`: the eight changes of this port that have no fork.
 
 ```
 repo init -u https://github.com/LineageOS/android.git -b lineage-23.2 --git-lfs --depth=1
@@ -111,6 +111,11 @@ The patches go onto a `martini-23.2` branch of each project.
 - `frameworks/base/0002`: SystemUI hides the bouncer with `GONE` instead of
   `INVISIBLE`, so the hidden PIN pad is not measured with the shade. On the
   930 that cost 110-120 ms at the start of a shade pull.
+- `frameworks/base/0003`: SystemUI sends the navigation bar mode calls to
+  the launcher only when there is a taskbar. The 930 runs on its capacitive
+  keys and has neither, but every touch on the status bar and every close
+  of the shade still made a binder call from the main thread, and one of
+  them blocked it for 755 ms.
 - `hardware/interfaces/0001`: the Wi-Fi HAL keeps the two modes (STA, AP) of
   a chip that changes between them by a firmware mode change. Without it
   Wi-Fi never turned on (WCN3680).
