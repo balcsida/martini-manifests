@@ -1,0 +1,64 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?D=C3=A1vid=20Balatoni?= <balcsida@gmail.com>
+Date: Fri, 18 Dec 2026 17:23:02 +0100
+Subject: [PATCH] SystemUI: hide the bouncer with GONE instead of INVISIBLE
+
+KeyguardBouncerViewBinder hides the primary bouncer with
+View.INVISIBLE. An invisible view is still measured, so every time the
+shade window is laid out again, the hidden PIN pad is measured with it,
+even on an unlocked phone. The PIN pad is a MotionLayout, which solves
+two constraint sets each time.
+
+On a Lumia 930 (msm8974, 2.15 GHz) that is 110-120 ms of the first
+frame of a shade pull after going Home: one frame with about 130 ms of
+layout, and the next one starts 135 ms late. That is the hitch at the
+start of the pull.
+
+Hide it with View.GONE, and start the container as gone in
+super_notification_shade.xml. The bouncer inflates its security view
+again each time it shows (reinflateViewFlipper), and its expansion
+only uses alpha and a fixed translation, so it does not need to keep
+its measured size while hidden.
+
+Tested on the phone: five pulls with Home before each, the longest
+frame is 45-53 ms instead of 145-154 ms, layout under 10 ms. Unlocking
+through the PIN bouncer works.
+
+Change-Id: Ibf1e8a0b150476b81687d257fc1189f710371934
+---
+ packages/SystemUI/res/layout/super_notification_shade.xml | 2 +-
+ .../bouncer/ui/binder/KeyguardBouncerViewBinder.kt        | 8 +++++++-
+ 2 files changed, 8 insertions(+), 2 deletions(-)
+
+diff --git a/packages/SystemUI/res/layout/super_notification_shade.xml b/packages/SystemUI/res/layout/super_notification_shade.xml
+index 1708ec647..8668079d2 100644
+--- a/packages/SystemUI/res/layout/super_notification_shade.xml
++++ b/packages/SystemUI/res/layout/super_notification_shade.xml
+@@ -111,7 +111,7 @@
+         android:layout_width="match_parent"
+         android:layout_weight="1"
+         android:background="@android:color/transparent"
+-        android:visibility="invisible"
++        android:visibility="gone"
+         android:clipChildren="false"
+         android:clipToPadding="false" />
+ 
+diff --git a/packages/SystemUI/src/com/android/systemui/bouncer/ui/binder/KeyguardBouncerViewBinder.kt b/packages/SystemUI/src/com/android/systemui/bouncer/ui/binder/KeyguardBouncerViewBinder.kt
+index 753f31fd4..5bf3e3f9e 100644
+--- a/packages/SystemUI/src/com/android/systemui/bouncer/ui/binder/KeyguardBouncerViewBinder.kt
++++ b/packages/SystemUI/src/com/android/systemui/bouncer/ui/binder/KeyguardBouncerViewBinder.kt
+@@ -170,7 +170,13 @@ object KeyguardBouncerViewBinder {
+                             }
+                         viewModel.isShowing.sample(isTransitionToGoneFinished, ::Pair)
+                             .collect { (isShowing, isTransitionToGoneFinished) ->
+-                                view.visibility = if (isShowing) View.VISIBLE else View.INVISIBLE
++                                // GONE and not INVISIBLE: an invisible bouncer is still
++                                // measured with the shade window, and its PIN pad
++                                // (MotionLayout) costs over 100 ms of the first frame of a
++                                // shade pull on slow CPUs. The security view is inflated
++                                // again each time the bouncer shows, so nothing that is
++                                // laid out already is lost.
++                                view.visibility = if (isShowing) View.VISIBLE else View.GONE
+                                 if (isShowing) {
+                                     // Reset security container because these views are not
+                                     // reinflated.

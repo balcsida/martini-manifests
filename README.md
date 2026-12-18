@@ -87,7 +87,7 @@ tree was synced on 16/12/2026.
     44 of its patches (camera2 on a HAL1 camera, msm8974 fixes).
 - `reference-patches.txt`: the 129 patches of the three sets as applied in
   the build tree, in order.
-- `patches/`: the six changes of this port that have no fork.
+- `patches/`: the seven changes of this port that have no fork.
 
 ```
 repo init -u https://github.com/LineageOS/android.git -b lineage-23.2 --git-lfs --depth=1
@@ -108,6 +108,9 @@ The patches go onto a `martini-23.2` branch of each project.
   bootstrap.
 - `frameworks/base/0001`: SettingsProvider loads a default for the animator
   duration scale, as on 18.1.
+- `frameworks/base/0002`: SystemUI hides the bouncer with `GONE` instead of
+  `INVISIBLE`, so the hidden PIN pad is not measured with the shade. On the
+  930 that cost 110-120 ms at the start of a shade pull.
 - `hardware/interfaces/0001`: the Wi-Fi HAL keeps the two modes (STA, AP) of
   a chip that changes between them by a firmware mode change. Without it
   Wi-Fi never turned on (WCN3680).
