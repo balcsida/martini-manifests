@@ -1,0 +1,49 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?D=C3=A1vid=20Balatoni?= <balcsida@gmail.com>
+Date: Fri, 18 Dec 2026 21:52:01 +0100
+Subject: [PATCH] PowerManagerService: schedule the key light timeout again
+
+When the buttons light turns on, updateUserActivitySummaryLocked() asks
+for a wake-up at the end of BUTTON_BACKLIGHT_TIMEOUT only if that comes
+before nextTimeout. Since the power groups of Android 13, nextTimeout
+is the earliest timeout of all groups, and it is still -1 while the
+first group is handled, so no wake-up was asked for. The light went off
+only when something else updated the power state, often long after its
+timeout. The check for "only when touched" had the same problem.
+
+Compare with groupNextTimeout, the group's own next timeout, as the
+code compared with the device's next timeout before the power groups.
+
+Tested on a Lumia 930 with a 5 s timeout: the keys were lit at 3 s and
+off at 6.6 s in all eight runs (the key light at its own level and
+following the screen, the screen held on over USB and not). Before,
+they were still lit at 6.6 s in three of four such runs.
+
+Change-Id: I55f1ec6ac2acfd1bef64c46001a1d512805e4ac2
+---
+ .../com/android/server/power/PowerManagerService.java     | 8 ++++++--
+ 1 file changed, 6 insertions(+), 2 deletions(-)
+
+diff --git a/services/core/java/com/android/server/power/PowerManagerService.java b/services/core/java/com/android/server/power/PowerManagerService.java
+index ff600c7d0..2c7b78302 100644
+--- a/services/core/java/com/android/server/power/PowerManagerService.java
++++ b/services/core/java/com/android/server/power/PowerManagerService.java
+@@ -3343,12 +3343,16 @@ public final class PowerManagerService extends SystemService
+                                         if (buttonBrightness != BRIGHTNESS_OFF_FLOAT &&
+                                                 mButtonTimeout != 0) {
+                                             powerGroup.setButtonOnLocked(true);
+-                                            if (now + mButtonTimeout < nextTimeout) {
++                                            // The group's timeout: nextTimeout is still -1
++                                            // here for the first group, so the light would
++                                            // only go off when something else updated the
++                                            // power state.
++                                            if (now + mButtonTimeout < groupNextTimeout) {
+                                                 groupNextTimeout = now + mButtonTimeout;
+                                             }
+                                         }
+                                     } else if (mButtonLightOnKeypressOnly &&
+-                                            lastButtonActivityTimeout < nextTimeout &&
++                                            lastButtonActivityTimeout < groupNextTimeout &&
+                                             powerGroup.getButtonOnLocked()) {
+                                         groupNextTimeout = lastButtonActivityTimeout;
+                                     }
